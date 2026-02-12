@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OMDB Movie Search</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --card: #0f3460;
+    --accent: #e94560;
+    --text: #eaeaea;
+    --text-muted: #a0a0b0;
+    --border: #2a2a4a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px;
+    min-height: 100vh;
+  }
+  h1 {
+    text-align: center;
+    margin-bottom: 24px;
+    font-size: 1.5rem;
+    color: var(--accent);
+  }
+  .loading {
+    text-align: center;
+    color: var(--text-muted);
+    padding: 40px;
+    font-size: 1.1rem;
+  }
+  .results-header {
+    font-size: 1rem;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-bottom: 12px;
+    transition: border-color 0.2s;
+  }
+  .card:hover { border-color: var(--accent); }
+  .card-title {
+    font-size: 1.15rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .card-meta {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+  }
+  .card-meta span { white-space: nowrap; }
+  .detail-title {
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin-bottom: 12px;
+  }
+  .detail-grid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 14px;
+    margin-bottom: 16px;
+    font-size: 0.95rem;
+  }
+  .detail-label { color: var(--text-muted); font-weight: 500; }
+  .plot {
+    background: var(--card);
+    border-radius: 8px;
+    padding: 14px;
+    margin-top: 12px;
+    line-height: 1.6;
+  }
+  .error {
+    background: #3a0a0a;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<h1>🎬 OMDB Movie Search</h1>
+<div id="content">
+  <div class="loading">Waiting for results…</div>
+</div>
+<script>
+(function () {
+  const content = document.getElementById("content");
+
+  function escapeHtml(str) {
+    const d = document.createElement("div");
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+  function renderSearchResults(text) {
+    const lines = text.split("\n");
+    const headerMatch = lines[0] && lines[0].match(/\((\d+) total\)/);
+    let html = "";
+    if (headerMatch) {
+      html += '<div class="results-header">' + escapeHtml(lines[0]) + "</div>";
+    }
+    const entries = [];
+    let current = null;
+    for (let i = 1; i < lines.length; i++) {
+      const line = lines[i];
+      const titleMatch = line.match(/^\d+\.\s+(.+)\s+\((.+)\)$/);
+      if (titleMatch) {
+        if (current) entries.push(current);
+        current = { title: titleMatch[1], year: titleMatch[2], type: "", imdbId: "" };
+      } else if (current) {
+        const typeMatch = line.match(/Type:\s*(.+)/);
+        const idMatch = line.match(/IMDB ID:\s*(tt\d+)/);
+        if (typeMatch) current.type = typeMatch[1].trim();
+        if (idMatch) current.imdbId = idMatch[1];
+      }
+    }
+    if (current) entries.push(current);
+
+    for (const e of entries) {
+      html += '<div class="card">';
+      html += '<div class="card-title">' + escapeHtml(e.title) + " (" + escapeHtml(e.year) + ")</div>";
+      html += '<div class="card-meta">';
+      if (e.type) html += "<span>📺 " + escapeHtml(e.type) + "</span>";
+      if (e.imdbId) html += "<span>🔗 " + escapeHtml(e.imdbId) + "</span>";
+      html += "</div></div>";
+    }
+    return html || "<p>" + escapeHtml(text) + "</p>";
+  }
+
+  function renderMovieDetails(text) {
+    const lines = text.split("\n");
+    const data = {};
+    let plotLines = [];
+    let inPlot = false;
+    let title = "";
+
+    for (const line of lines) {
+      if (line.startsWith("🎬 ")) {
+        title = line;
+        continue;
+      }
+      if (line === "Plot:") { inPlot = true; continue; }
+      if (inPlot && line.startsWith("Awards:")) {
+        inPlot = false;
+        data["Awards"] = line.replace("Awards: ", "");
+        continue;
+      }
+      if (inPlot) { plotLines.push(line); continue; }
+
+      const colonIdx = line.indexOf(": ");
+      if (colonIdx > 0) {
+        const key = line.substring(0, colonIdx).trim();
+        data[key] = line.substring(colonIdx + 2).trim();
+      }
+    }
+
+    let html = '<div class="card">';
+    html += '<div class="detail-title">' + escapeHtml(title) + "</div>";
+    html += '<div class="detail-grid">';
+    const fields = ["IMDB ID", "Rating", "Runtime", "Genre", "Director", "Cast", "IMDB Rating", "Metacritic Score"];
+    for (const f of fields) {
+      if (data[f]) {
+        html += '<span class="detail-label">' + escapeHtml(f) + '</span><span>' + escapeHtml(data[f]) + "</span>";
+      }
+    }
+    html += "</div>";
+    const plot = plotLines.join("\n").trim();
+    if (plot) {
+      html += '<div class="plot"><strong>Plot:</strong><br>' + escapeHtml(plot) + "</div>";
+    }
+    if (data["Awards"]) {
+      html += '<div style="margin-top:10px;color:var(--text-muted)">🏆 ' + escapeHtml(data["Awards"]) + "</div>";
+    }
+    html += "</div>";
+    return html;
+  }
+
+  window.addEventListener("message", function (event) {
+    try {
+      const msg = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+      if (msg.method !== "ui/notifications/tool-result") return;
+
+      const toolResult = msg.params;
+      if (!toolResult || !toolResult.content) {
+        content.innerHTML = '<div class="error">No content received</div>';
+        return;
+      }
+
+      const textParts = toolResult.content
+        .filter(function (c) { return c.type === "text"; })
+        .map(function (c) { return c.text; });
+      const text = textParts.join("\n");
+
+      if (!text) {
+        content.innerHTML = '<div class="error">No text content</div>';
+        return;
+      }
+
+      if (text.startsWith("Search Results")) {
+        content.innerHTML = renderSearchResults(text);
+      } else if (text.startsWith("🎬")) {
+        content.innerHTML = renderMovieDetails(text);
+      } else {
+        content.innerHTML = '<div class="card"><pre style="white-space:pre-wrap">' + escapeHtml(text) + "</pre></div>";
+      }
+    } catch (e) {
+      content.innerHTML = '<div class="error">Error: ' + escapeHtml(String(e)) + "</div>";
+    }
+  });
+})();
+</script>
+</body>
+</html>
