@@ -1,23 +1,16 @@
 # Build stage
-FROM eclipse-temurin:23-jdk-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-# Copy Maven wrapper and pom.xml
-COPY mvnw pom.xml ./
-COPY .mvn .mvn
+COPY package.json package-lock.json tsconfig.json ./
+RUN npm ci
 
-# Download dependencies
-RUN ./mvnw dependency:go-offline -B
-
-# Copy source code
 COPY src src
-
-# Build the application
-RUN ./mvnw clean package -DskipTests -B
+RUN npm run build
 
 # Runtime stage
-FROM eclipse-temurin:23-jre-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 
@@ -25,21 +18,19 @@ WORKDIR /app
 RUN addgroup -g 1001 -S appgroup && \
     adduser -u 1001 -S appuser -G appgroup
 
-# Copy the built JAR from builder stage
-COPY --from=builder /app/target/*.jar app.jar
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
-# Change ownership to non-root user
-RUN chown appuser:appgroup app.jar
+COPY --from=builder /app/dist dist
+COPY src/ui src/ui
 
-# Switch to non-root user
+RUN chown -R appuser:appgroup /app
+
 USER appuser
 
-# Expose port
 EXPOSE 8081
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8081/actuator/health || exit 1
+    CMD wget --no-verbose --tries=1 --spider http://localhost:8081/health || exit 1
 
-# Run the application
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["node", "dist/src/index.js", "--http"]
