@@ -9,7 +9,9 @@ export const config = {
   cacheMaxKeys: parseInt(process.env.CACHE_MAX_KEYS ?? "1000", 10),
 } as const;
 
-if (!config.omdbApiKey) {
-  console.error("OMDB_API_KEY environment variable is required");
-  process.exit(1);
+export function validateConfig(): void {
+  if (!config.omdbApiKey) {
+    console.error("OMDB_API_KEY environment variable is required");
+    process.exit(1);
+  }
 }

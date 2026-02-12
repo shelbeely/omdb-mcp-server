@@ -4,10 +4,12 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import express from "express";
 import cors from "cors";
 import crypto from "node:crypto";
-import { config } from "./config.js";
+import { config, validateConfig } from "./config.js";
 import { OmdbService } from "./omdb-service.js";
 import { registerTools } from "./tools.js";
 import { registerUi } from "./ui.js";
+
+validateConfig();
 
 const omdbService = new OmdbService();
 
